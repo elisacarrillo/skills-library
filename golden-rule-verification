@@ -1,0 +1,99 @@
+---
+name: golden-rule-verification
+description: Use when a feature needs repeated implement-verify cycles until a specific observable outcome is confirmed. Use when verifying UI behavior, runtime output, or any change where "it looks right" must be proven at the running app — not inferred from code.
+---
+
+# Golden Rule Verification
+
+## Overview
+
+Define a concrete observable success criterion (the "golden rule") before implementing. Verify at the real runtime surface — browser, logs, terminal — and loop until the golden rule passes. Add instrumentation when the cause of failure is unclear.
+
+## The Loop
+
+```
+define golden rule → implement → verify at surface → pass? done : add logs if unclear → fix → verify again
+```
+
+Only stop when the golden rule passes. Not when the code looks right. Not when tests pass.
+
+## Step 1: Define the Golden Rule
+
+Before writing a single line of implementation, write down the golden rule:
+
+- **Specific**: exact observable output, not a vague goal
+- **Observable**: checkable at the running app surface, not by reading code
+- **Binary**: it either passes or it doesn't
+
+| ❌ Bad | ✅ Good |
+|---|---|
+| "Dates should display correctly" | "Visiting /takes shows 'Jun 2025' for the CSS-in-JS take" |
+| "The card should look right" | "The impact stat renders in pink Inter extrabold at ~2rem" |
+| "Fix the bug" | "Console shows no errors and the page renders all 3 takes" |
+
+## Step 2: Verify at the Surface
+
+**Never verify by reading code alone.** Code inspection tells you what the code does, not what the app does.
+
+| What you're checking | How to verify |
+|---|---|
+| Visual layout / styles | Screenshot with Playwright |
+| Page text / content | `curl` + grep, or Playwright |
+| User interaction | Playwright click/type/wait |
+| API / server response | `curl`, check response body |
+| Console errors | Playwright `page.on('console', ...)` or check terminal |
+
+```bash
+# Screenshot a page
+npx playwright screenshot --browser chromium http://localhost:3000/page /tmp/check.png
+
+# Check rendered text
+curl -s http://localhost:3000/takes | grep -o 'Jun 2025'
+```
+
+## Step 3: When You Can't Tell Why It's Failing
+
+If the surface check fails but the cause isn't obvious from inspection:
+
+1. Add `console.log` / debug output at the point of uncertainty
+2. Re-run and read the logs (dev server terminal, browser console)
+3. Narrow down the cause
+4. Fix
+5. **Remove all debug output**
+6. Re-verify the golden rule at the surface
+
+```ts
+// Temporary — remove before done
+function formatDate(d: Date): string {
+  console.log('[debug] formatDate input:', d, typeof d);
+  return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+```
+
+## Step 4: Loop Until Done
+
+Don't stop after one fix attempt. Run the full verify → understand → fix cycle as many times as needed:
+
+```
+fix #1 → verify → still failing → add logs → understand → fix #2 → verify → passes ✓
+```
+
+## Red Flags — You're Not Done Yet
+
+- "The code looks correct" — run the app
+- "I fixed the likely cause" — verify it
+- "Tests pass" — that's CI, not the surface
+- "I checked before and it worked" — re-verify on current state
+- "It's obvious what correct means" — write the golden rule down anyway
+- Debug `console.log` statements still in the code — remove them
+- One verify attempt and moving on — loop until the golden rule explicitly passes
+
+## Common Mistakes
+
+| Mistake | Fix |
+|---|---|
+| Verifying by reading code | Run the app, check real output |
+| Vague golden rule | Make it specific before starting |
+| Stopping after one attempt | Loop until golden rule passes |
+| Leaving debug logs in | Remove before reporting done |
+| Stale server | Restart if server state is uncertain |
